@@ -1,0 +1,300 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#10182d">
+    <title>秘密任务：星光邮局</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <main id="game">
+        <header class="game-header">
+            <span>✦ 秘密任务：星光邮局</span>
+            <span id="locationName">像素小镇</span>
+
+            <button id="musicButton" type="button"
+                style="margin-left:10px; cursor:pointer;">
+                ♫ 开启音乐
+            </button>
+        </header>
+
+        <!-- 背景音乐 -->
+        <audio id="bgm" loop preload="auto">
+            <source src="./assets/music/bgm.mp3" type="audio/mpeg">
+            你的浏览器不支持音频播放。
+        </audio>
+
+        <section class="game-screen">
+            <canvas id="gameCanvas" width="960" height="600"></canvas>
+
+            <div id="dialogue" class="dialogue hidden">
+                <div id="speaker" class="speaker"></div>
+                <div id="dialogueText" class="dialogue-text"></div>
+                <div id="dialogueActions" class="dialogue-actions"></div>
+            </div>
+
+            <div id="puzzlePanel" class="panel hidden">
+                <h2>神秘宝箱</h2>
+                <p>请按照字母对应的数字，解开这串密码：</p>
+
+                <p class="password-hint">
+                    23 - 15 - 24 - 9 - 8 - 21 - 1 - 14 - 14 - 9
+                </p>
+
+                <input id="passwordInput" type="text"
+                    placeholder="输入解码后的英文" autocomplete="off">
+
+                <button id="submitPassword">确认密码</button>
+                <button id="closePuzzle" class="secondary">稍后再试</button>
+
+                <p id="passwordMessage"></p>
+            </div>
+
+            <div id="confessionPanel" class="panel hidden">
+                <div class="sparkle">✦ ✧ ✦</div>
+                <h2>我喜欢你</h2>
+                <p>陈奕云，我喜欢你。你愿意接受我的表白吗？</p>
+
+                <div class="choice-row">
+                    <span class="fake-button">拒绝</span>
+                    <button id="acceptButton">接受</button>
+                </div>
+            </div>
+
+            <div id="letterPanel" class="panel letter-panel hidden">
+                <h2>给陈奕云的一封信</h2>
+
+                <div id="letterContent" class="letter-content"></div>
+
+                <p class="ending">
+                    这场冒险结束了，但我们的故事还在继续。✦
+                </p>
+
+                <button id="finishButton">完成</button>
+            </div>
+        </section>
+
+        <footer class="game-footer">
+            <div class="help-text">
+                方向键移动 · 靠近人物或入口后点击互动
+            </div>
+
+            <div class="mobile-controls">
+                <div class="direction-pad">
+                    <button data-direction="up">▲</button>
+                    <div>
+                        <button data-direction="left">◀</button>
+                        <button data-direction="down">▼</button>
+                        <button data-direction="right">▶</button>
+                    </div>
+                </div>
+
+                <button id="interactButton" class="interact-button">
+                    互动
+                </button>
+            </div>
+        </footer>
+    </main>
+
+    <!-- 原来的游戏程序 -->
+    <script src="game.js"></script>
+
+    <!-- 音乐与信件逐行显示 -->
+    <script>
+    (() => {
+
+        // =================================
+        // 一、背景音乐
+        // =================================
+
+        const bgm = document.getElementById("bgm");
+        const musicButton = document.getElementById("musicButton");
+
+        bgm.volume = 0.35;
+
+        // 明确设置音乐文件地址
+        const musicURL = new URL(
+            "./assets/music/bgm.mp3",
+            document.baseURI
+        ).href;
+
+        bgm.src = musicURL;
+        bgm.load();
+
+        console.log("音乐文件地址：", musicURL);
+
+        // 音乐加载成功
+        bgm.addEventListener("canplay", () => {
+            console.log("背景音乐已经加载，可以播放。");
+        });
+
+        // 音乐加载失败
+        bgm.addEventListener("error", () => {
+            const error = bgm.error;
+
+            console.error("音乐加载失败：", {
+                url: bgm.currentSrc,
+                code: error ? error.code : "未知",
+                message: error ? error.message : "未知错误"
+            });
+
+            musicButton.textContent = "音乐加载失败";
+        });
+
+        // 点击音乐按钮
+        musicButton.addEventListener("click", async () => {
+
+            if (bgm.paused) {
+
+                try {
+                    musicButton.textContent = "正在播放...";
+
+                    await bgm.play();
+
+                    musicButton.textContent = "♫ 暂停音乐";
+
+                } catch (error) {
+
+                    console.error("音乐播放失败：", error);
+
+                    if (error.name === "NotAllowedError") {
+                        musicButton.textContent = "请再次点击播放";
+                    } else if (error.name === "NotSupportedError") {
+                        musicButton.textContent = "音乐格式不支持";
+                    } else {
+                        musicButton.textContent = "播放失败，请检查文件";
+                    }
+
+                }
+
+            } else {
+
+                bgm.pause();
+                musicButton.textContent = "♫ 开启音乐";
+
+            }
+        });
+
+        // 音乐暂停时同步按钮
+bgm.addEventListener("pause", () => {
+    if (!bgm.ended) {
+        musicButton.textContent = "♫ 开启音乐";
+    }
+});
+
+// 游戏互动时，如果音乐意外暂停，尝试恢复播放
+document.addEventListener("click", async () => {
+    if (bgm.paused && musicButton.textContent === "♫ 暂停音乐") {
+        try {
+            await bgm.play();
+        } catch (error) {
+            console.log("音乐暂时无法恢复：", error);
+        }
+    }
+});
+
+        bgm.addEventListener("play", () => {
+            musicButton.textContent = "♫ 暂停音乐";
+        });
+
+        bgm.addEventListener("ended", () => {
+            musicButton.textContent = "♫ 开启音乐";
+        });
+
+
+        // =================================
+        // 二、表白信逐行显示
+        // =================================
+
+        const letterLines = [
+            "陈奕云，我喜欢你。",
+            "我知道这进展的太快，可我和你细说接触的第一天，我的心思便总被你吸引，",
+            "常常梦见你。",
+            "我用科学的缘由解释不清楚，但我觉得是我生活了二十年，",
+            "第一次有人完全符合了我积累了二十年的审美（无论内外在），",
+            "所以第一次接触到你就想完全占有你。",
+            "",
+            "你能看到这则消息那就说明你接受我的表白啦（嘿嘿，虽然另一个选项只是贴图）。",
+            "我爱你。",
+            "这个游戏是我在AI引导下一点一点磕出来的，我是个文科生，第一次做这种…",
+            "玩法、场景都是我的想法。",
+            "我也担心过难度太大你会不会嫌麻烦，难度太小又无法让人留下深刻印象…",
+            "不过看到这，我宝宝肯定聪明通关了！",
+            "",
+            "我爱你，即使我目前没有勇气去想和你的余生，但我会努力，",
+            "不至于以后你身边的人说“你为什么能看得上他”，",
+            "我想多占有你一天，我希望朝朝暮暮皆如此，希望和你有余生。"
+        ];
+
+        const acceptButton = document.getElementById("acceptButton");
+        const letterPanel = document.getElementById("letterPanel");
+        const letterContent = document.getElementById("letterContent");
+        const ending = letterPanel.querySelector(".ending");
+
+        let letterStarted = false;
+
+        acceptButton.addEventListener("click", () => {
+
+            if (letterStarted) return;
+
+            letterStarted = true;
+
+            // 等待原游戏打开信件面板
+            setTimeout(() => {
+
+                letterContent.innerHTML = "";
+
+                if (ending) {
+                    ending.style.display = "none";
+                }
+
+                let index = 0;
+
+                function showNextLine() {
+
+                    if (index >= letterLines.length) {
+
+                        if (ending) {
+                            ending.style.display = "block";
+                        }
+
+                        return;
+                    }
+
+                    const line = document.createElement("p");
+
+                    line.textContent = letterLines[index];
+
+                    line.style.opacity = "0";
+                    line.style.transform = "translateY(8px)";
+                    line.style.transition =
+                        "opacity 0.6s ease, transform 0.6s ease";
+
+                    line.style.margin = "0 0 12px 0";
+                    line.style.lineHeight = "1.9";
+
+                    letterContent.appendChild(line);
+
+                    requestAnimationFrame(() => {
+                        line.style.opacity = "1";
+                        line.style.transform = "translateY(0)";
+                    });
+
+                    index++;
+
+                    // 每隔1.2秒出现下一行
+                    setTimeout(showNextLine, 1200);
+                }
+
+                showNextLine();
+
+            }, 100);
+        });
+
+    })();
+    </script>
+</body>
+</html>
